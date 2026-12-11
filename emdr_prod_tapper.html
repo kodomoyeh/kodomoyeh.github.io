@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EMDR 雙側節拍控制器</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --card-soft: #1a2540;
+      --border: #24324d;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --green-glow: rgba(34, 197, 94, 0.45);
+      --blue: #3b82f6;
+      --blue-hover: #2563eb;
+      --red: #ef4444;
+      --red-hover: #dc2626;
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 20px 16px 36px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: radial-gradient(circle at top, #13203b 0%, var(--bg) 60%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .app {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 2px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .header-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* Alert / Toast Banner */
+    .notice {
+      display: none;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      border: 1px solid transparent;
+    }
+
+    .notice.show { display: block; }
+    .notice.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+    }
+    .notice.error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .notice.ok {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #bbf7d0;
+    }
+
+    /* Card */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+    }
+
+    /* Collapsible Connection Panel */
+    .collapse-header {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 15px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .collapse-header:hover {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .collapse-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .collapse-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+    }
+
+    .summary-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--card-soft);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .pill.connected {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #bbf7d0;
+    }
+
+    .pill.connected .dot {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .pill.error {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+
+    .pill.error .dot {
+      background: var(--red);
+    }
+
+    .chevron {
+      font-size: 0.85rem;
+      color: var(--muted);
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .collapse-body {
+      padding: 0 18px 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .card.collapsed .collapse-body {
+      display: none;
+    }
+
+    .card.collapsed .chevron {
+      transform: rotate(-90deg);
+    }
+
+    .watch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .watch-box {
+      background: var(--card-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .watch-box.flash {
+      border-color: var(--green);
+      box-shadow: 0 0 18px var(--green-glow);
+    }
+
+    .watch-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .watch-name {
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .watch-batt {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .watch-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .swap-row {
+      margin-top: 12px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* Buttons */
+    button.btn {
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      background: #273552;
+      transition: background 0.15s ease, opacity 0.15s ease, transform 0.06s ease;
+    }
+
+    button.btn:hover:not(:disabled) { background: #334569; }
+    button.btn:active:not(:disabled) { transform: scale(0.98); }
+    button.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    button.btn.primary { background: var(--blue); }
+    button.btn.primary:hover:not(:disabled) { background: var(--blue-hover); }
+
+    button.btn.green { background: #16a34a; }
+    button.btn.green:hover:not(:disabled) { background: #15803d; }
+
+    button.btn.red { background: var(--red); }
+    button.btn.red:hover:not(:disabled) { background: var(--red-hover); }
+
+    button.btn.ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      font-size: 0.8rem;
+    }
+
+    button.btn.ghost:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+
+    /* Visual Bilateral Stage */
+    .stage {
+      padding: 28px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      gap: 24px;
+      background: linear-gradient(180deg, rgba(19, 28, 49, 0.9), rgba(11, 17, 32, 0.95));
+      border-bottom: 1px solid var(--border);
+    }
+
+    .side-indicator {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bls-dot {
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      background: #17233b;
+      border: 2px solid #263554;
+      transition: background 0.08s ease, box-shadow 0.08s ease, transform 0.08s ease, border-color 0.08s ease;
+    }
+
+    .bls-dot.active {
+      background: var(--green);
+      border-color: #86efac;
+      box-shadow: 0 0 36px var(--green-glow), 0 0 12px var(--green);
+      transform: scale(1.08);
+    }
+
+    .bls-dot.vibrate-only.active {
+      background: #38bdf8;
+      border-color: #bae6fd;
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.45);
+    }
+
+    .side-label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+
+    /* Main Controls */
+    .controls {
+      padding: 20px 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Segmented Mode Selector */
+    .section-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--bg);
+      padding: 5px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      cursor: pointer;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      background: transparent;
+      color: var(--muted);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .seg-btn:hover { color: var(--text); }
+
+    .seg-btn.active {
+      background: var(--card-soft);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      outline: 1px solid rgba(34, 197, 94, 0.45);
+    }
+
+    .mode-hint {
+      margin-top: 7px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* BPM Control */
+    .bpm-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .bpm-display {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .bpm-number {
+      font-size: 2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .bpm-unit {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .bpm-stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-soft);
+      color: var(--text);
+      font-size: 1.15rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .step-btn:hover { background: #263554; }
+
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      accent-color: var(--green);
+      cursor: pointer;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .preset-btn {
+      flex: 1;
+      min-width: 52px;
+      padding: 7px 0;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card-soft);
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .preset-btn:hover { color: var(--text); border-color: #3b4f75; }
+    .preset-btn.active {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #bbf7d0;
+    }
+
+    /* Primary Start/Stop CTA */
+    .cta-btn {
+      width: 100%;
+      padding: 15px 20px;
+      font-size: 1.08rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      box-shadow: 0 6px 20px rgba(34, 197, 94, 0.25);
+      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+
+    .cta-btn:hover:not(:disabled) { filter: brightness(1.06); }
+    .cta-btn:active:not(:disabled) { transform: scale(0.99); }
+    .cta-btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+    .cta-btn.running {
+      background: linear-gradient(135deg, #dc2626, #ef4444);
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.25);
+    }
+
+    .session-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      margin-top: -8px;
+    }
+
+    @media (max-width: 480px) {
+      .bls-dot { width: 76px; height: 76px; }
+      .stage { padding: 22px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div>
+        <h1>EMDR 雙側節拍控制器</h1>
+        <div class="header-sub">PineTime Tapper · 固定脈衝 80 ms · 低延遲模式</div>
+      </div>
+    </header>
+
+    <div id="notice" class="notice"></div>
+
+    <!-- 1. Collapsible Watch Connection Card -->
+    <section class="card" id="connCard">
+      <button class="collapse-header" id="connToggle" type="button" aria-expanded="true">
+        <div class="collapse-left">
+          <span class="collapse-title">手錶連線</span>
+          <div class="summary-pills">
+            <span class="pill" id="pill-left"><span class="dot"></span><span id="pill-left-text">左手 未連線</span></span>
+            <span class="pill" id="pill-right"><span class="dot"></span><span id="pill-right-text">右手 未連線</span></span>
+          </div>
+        </div>
+        <span class="chevron">▼</span>
+      </button>
+
+      <div class="collapse-body">
+        <div class="watch-grid">
+          <!-- Left -->
+          <div class="watch-box" id="box-left">
+            <div class="watch-top">
+              <span class="watch-name">左手手錶</span>
+              <span class="watch-batt" id="batt-left">未連線</span>
+            </div>
+            <div class="watch-actions">
+              <button class="btn primary" id="btn-connect-left" type="button">連線左手</button>
+              <button class="btn" id="btn-disconnect-left" type="button" disabled>斷線</button>
+              <button class="btn green" id="btn-flash-left" type="button" disabled>辨識閃燈</button>
+            </div>
+          </div>
+
+          <!-- Right -->
+          <div class="watch-box" id="box-right">
+            <div class="watch-top">
+              <span class="watch-name">右手手錶</span>
+              <span class="watch-batt" id="batt-right">未連線</span>
+            </div>
+            <div class="watch-actions">
+              <button class="btn primary" id="btn-connect-right" type="button">連線右手</button>
+              <button class="btn" id="btn-disconnect-right" type="button" disabled>斷線</button>
+              <button class="btn green" id="btn-flash-right" type="button" disabled>辨識閃燈</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="swap-row">
+          <button class="btn ghost" id="btnSwap" type="button" disabled>⇄ 交換左右手</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Main Session Card -->
+    <section class="card">
+      <!-- Visual Bilateral Dots -->
+      <div class="stage">
+        <div class="side-indicator">
+          <div class="bls-dot" id="stage-dot-left"></div>
+          <span class="side-label">LEFT 左</span>
+        </div>
+        <div class="side-indicator">
+          <div class="bls-dot" id="stage-dot-right"></div>
+          <span class="side-label">RIGHT 右</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <!-- Mode Selector -->
+        <div>
+          <div class="section-label">
+            <span>刺激模式</span>
+          </div>
+          <div class="segmented" role="radiogroup" aria-label="刺激模式">
+            <button class="seg-btn" type="button" data-mode="vibrate">震動</button>
+            <button class="seg-btn" type="button" data-mode="dot">綠點</button>
+            <button class="seg-btn active" type="button" data-mode="mixed">混合</button>
+          </div>
+          <div class="mode-hint" id="modeHint">混合：手錶震動 + 手錶與畫面同步綠點閃動</div>
+        </div>
+
+        <!-- BPM Control -->
+        <div>
+          <div class="bpm-header">
+            <div class="bpm-display">
+              <span class="bpm-number" id="bpmValue">60</span>
+              <span class="bpm-unit">BPM</span>
+            </div>
+            <div class="bpm-stepper">
+              <button class="step-btn" id="btnBpmDown" type="button" aria-label="減少 BPM">−</button>
+              <button class="step-btn" id="btnBpmUp" type="button" aria-label="增加 BPM">+</button>
+            </div>
+          </div>
+          <input type="range" id="bpmSlider" min="20" max="180" step="1" value="60" />
+          <div class="presets">
+            <button class="preset-btn" type="button" data-bpm="40">40</button>
+            <button class="preset-btn active" type="button" data-bpm="60">60</button>
+            <button class="preset-btn" type="button" data-bpm="80">80</button>
+            <button class="preset-btn" type="button" data-bpm="100">100</button>
+            <button class="preset-btn" type="button" data-bpm="120">120</button>
+          </div>
+        </div>
+
+        <!-- Start / Stop -->
+        <button class="cta-btn" id="btnToggleRun" type="button" disabled>開始</button>
+        <div class="session-meta">
+          <span id="metaInterval">每拍間隔 1000 ms</span>
+          <span id="metaBeats">已執行 0 拍</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      // === Fixed Protocol & Parameters ===
+      const EMDR_SERVICE_UUID    = '9c530000-68e2-4f0d-a44b-7a8721c7b001';
+      const EMDR_CONTROL_UUID    = '9c530001-68e2-4f0d-a44b-7a8721c7b001';
+      const EMDR_STATUS_UUID     = '9c530002-68e2-4f0d-a44b-7a8721c7b001';
+      const BATTERY_SERVICE_UUID = 'battery_service';
+      const BATTERY_LEVEL_UUID   = 'battery_level';
+
+      const FIXED_DURATION_MS = 80;
+      const OPCODE = {
+        VIBRATE: 0x01,
+        STOP: 0x02,
+        VIBRATE_FLASH: 0x04,
+        PURE_FLASH: 0x05,
+      };
+
+      const PAYLOAD_VIBRATE    = new Uint8Array([OPCODE.VIBRATE, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
+      const PAYLOAD_FLASH      = new Uint8Array([OPCODE.VIBRATE_FLASH, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
+      const PAYLOAD_PURE_FLASH = new Uint8Array([OPCODE.PURE_FLASH, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
+      const PAYLOAD_STOP       = new Uint8Array([OPCODE.STOP]);
+
+      const MODE_HINTS = {
+        vibrate: '震動：僅手錶震動（不亮手錶綠點）',
+        dot:     '綠點：僅手錶與畫面純綠點閃動（不震動）',
+        mixed:   '混合：手錶震動 + 手錶與畫面同步綠點閃動',
+      };
+
+      // === State ===
+      function createSlot(side) {
+        return {
+          side,
+          label: side === 'left' ? '左手' : '右手',
+          device: null,
+          controlChar: null,
+          statusChar: null,
+          batteryChar: null,
+          batteryPct: null,
+          hasError: false,
+          writing: false,
+          flashTimer: null,
+          onDisconnectedBound: null,
+          onStatusNotifyBound: null,
+          onBatteryNotifyBound: null,
+        };
+      }
+
+      const slots = {
+        left: createSlot('left'),
+        right: createSlot('right'),
+      };
+
+      let mode = 'mixed'; // 'vibrate' | 'dot' | 'mixed'
+      let bpm = 60;
+      let running = false;
+      let beatTimer = null;
+      let nextBeatTime = 0;
+      let nextSide = 'left';
+      let beatCount = 0;
+      let noticeTimer = null;
+
+      // === DOM ===
+      const noticeEl = document.getElementById('notice');
+      const connCard = document.getElementById('connCard');
+      const connToggle = document.getElementById('connToggle');
+      const btnSwap = document.getElementById('btnSwap');
+      const bpmValue = document.getElementById('bpmValue');
+      const bpmSlider = document.getElementById('bpmSlider');
+      const btnBpmDown = document.getElementById('btnBpmDown');
+      const btnBpmUp = document.getElementById('btnBpmUp');
+      const modeHint = document.getElementById('modeHint');
+      const btnToggleRun = document.getElementById('btnToggleRun');
+      const metaInterval = document.getElementById('metaInterval');
+      const metaBeats = document.getElementById('metaBeats');
+
+      // === Notice Helper ===
+      function showNotice(msg, type = 'warn', autoHideMs = 4500) {
+        if (noticeTimer) clearTimeout(noticeTimer);
+        noticeEl.textContent = msg;
+        noticeEl.className = `notice show ${type}`;
+        if (autoHideMs > 0) {
+          noticeTimer = setTimeout(() => {
+            noticeEl.className = 'notice';
+          }, autoHideMs);
+        }
+      }
+
+      if (!navigator.bluetooth) {
+        showNotice('此瀏覽器不支援 Web Bluetooth，請使用 Chrome / Edge 並以 https:// 或 http://localhost 開啟。', 'error', 0);
+      }
+
+      // === Helpers ===
+      function isConnected(slot) {
+        return Boolean(slot.device && slot.device.gatt && slot.device.gatt.connected && slot.controlChar);
+      }
+
+      function anyConnected() {
+        return isConnected(slots.left) || isConnected(slots.right);
+      }
+
+      function updateUI() {
+        for (const side of ['left', 'right']) {
+          const slot = slots[side];
+          const conn = isConnected(slot);
+          const pill = document.getElementById(`pill-${side}`);
+          const pillText = document.getElementById(`pill-${side}-text`);
+          const battEl = document.getElementById(`batt-${side}`);
+
+          if (conn) {
+            const battStr = slot.batteryPct !== null ? ` ${slot.batteryPct}%` : '';
+            pill.className = `pill ${slot.hasError ? 'error' : 'connected'}`;
+            pillText.textContent = `${slot.label}${slot.hasError ? ' 異常' : ' 已連線'}${battStr}`;
+            battEl.textContent = slot.batteryPct !== null ? `電量 ${slot.batteryPct}%` : '已連線';
+          } else {
+            pill.className = 'pill';
+            pillText.textContent = `${slot.label} 未連線`;
+            battEl.textContent = '未連線';
+          }
+
+          document.getElementById(`btn-connect-${side}`).disabled = !navigator.bluetooth || conn;
+          document.getElementById(`btn-disconnect-${side}`).disabled = !conn;
+          document.getElementById(`btn-flash-${side}`).disabled = !conn;
+        }
+
+        btnSwap.disabled = !anyConnected() || running;
+
+        btnToggleRun.disabled = !running && !anyConnected();
+        btnToggleRun.textContent = running ? '停止' : '開始';
+        btnToggleRun.classList.toggle('running', running);
+
+        // Update stage dot color class for vibrate-only mode
+        for (const side of ['left', 'right']) {
+          document.getElementById(`stage-dot-${side}`).classList.toggle('vibrate-only', mode === 'vibrate');
+        }
+      }
+
+      function triggerVisualPulse(side, showBoxGlow = false) {
+        const dot = document.getElementById(`stage-dot-${side}`);
+        const box = document.getElementById(`box-${side}`);
+        const slot = slots[side];
+
+        if (slot.flashTimer) clearTimeout(slot.flashTimer);
+        dot.classList.add('active');
+        if (showBoxGlow) box.classList.add('flash');
+
+        // Keep on-screen dot visible long enough to track comfortably
+        const uiMs = mode === 'dot' ? Math.min(260, Math.max(140, Math.round((60000 / bpm) * 0.45))) : 140;
+        slot.flashTimer = setTimeout(() => {
+          dot.classList.remove('active');
+          box.classList.remove('flash');
+          slot.flashTimer = null;
+        }, uiMs);
+      }
+
+      // === BLE Low-Latency Write ===
+      async function writeControl(slot, payload, withResponse = false) {
+        if (!isConnected(slot)) return false;
+        try {
+          if (withResponse || !slot.controlChar.writeValueWithoutResponse) {
+            await slot.controlChar.writeValueWithResponse(payload);
+          } else {
+            await slot.controlChar.writeValueWithoutResponse(payload);
+          }
+          return true;
+        } catch (err) {
+          if (withResponse) {
+            showNotice(`${slot.label}配對或加密未完成，請確認手錶上的 6 位數 PIN 後再試。`, 'warn');
+          }
+          return false;
+        }
+      }
+
+      // === Connect / Disconnect ===
+      async function connectWatch(side) {
+        const slot = slots[side];
+        const other = slots[side === 'left' ? 'right' : 'left'];
+
+        try {
+          const device = await navigator.bluetooth.requestDevice({
+            filters: [{ namePrefix: 'InfiniTime' }],
+            optionalServices: [EMDR_SERVICE_UUID, BATTERY_SERVICE_UUID],
+          });
+
+          if (other.device && other.device.id === device.id) {
+            showNotice(`已選到與${other.label}相同的手錶，請選擇另一隻。`, 'warn');
+            return;
+          }
+
+          const server = await device.gatt.connect();
+          const emdrService = await server.getPrimaryService(EMDR_SERVICE_UUID);
+          const controlChar = await emdrService.getCharacteristic(EMDR_CONTROL_UUID);
+
+          let statusChar = null;
+          try { statusChar = await emdrService.getCharacteristic(EMDR_STATUS_UUID); } catch (_) {}
+
+          let batteryChar = null;
+          try {
+            const battService = await server.getPrimaryService(BATTERY_SERVICE_UUID);
+            batteryChar = await battService.getCharacteristic(BATTERY_LEVEL_UUID);
+          } catch (_) {}
+
+          slot.device = device;
+          slot.controlChar = controlChar;
+          slot.statusChar = statusChar;
+          slot.batteryChar = batteryChar;
+          slot.hasError = false;
+
+          slot.onDisconnectedBound = () => handleDisconnected(slot.side);
+          device.addEventListener('gattserverdisconnected', slot.onDisconnectedBound);
+
+          // Subscribe Status for error alerts (LOW_BATTERY / SAFETY_LIMIT)
+          if (statusChar) {
+            try {
+              slot.onStatusNotifyBound = (ev) => {
+                const dv = ev.target.value;
+                if (!dv || dv.byteLength < 2) return;
+                const stateByte = dv.getUint8(0);
+                const resultByte = dv.getUint8(1);
+                slot.hasError = stateByte === 0x02 || resultByte !== 0x00;
+                if (resultByte === 0x06) {
+                  showNotice(`${slot.label}電量過低，已暫停震動，請充電。`, 'error', 6000);
+                } else if (resultByte === 0x07) {
+                  showNotice(`${slot.label}觸發安全保護冷卻中，請稍候 2 秒。`, 'warn', 4000);
+                }
+                updateUI();
+              };
+              await statusChar.startNotifications();
+              statusChar.addEventListener('characteristicvaluechanged', slot.onStatusNotifyBound);
+            } catch (_) {}
+          }
+
+          // Read & subscribe Battery
+          if (batteryChar) {
+            try {
+              const bv = await batteryChar.readValue();
+              slot.batteryPct = bv.getUint8(0);
+              slot.onBatteryNotifyBound = (ev) => {
+                slot.batteryPct = ev.target.value.getUint8(0);
+                updateUI();
+              };
+              await batteryChar.startNotifications();
+              batteryChar.addEventListener('characteristicvaluechanged', slot.onBatteryNotifyBound);
+            } catch (_) {}
+          }
+
+          updateUI();
+
+          // Mandatory encrypted handshake (Write With Response once), then identify flash
+          const ok = await writeControl(slot, PAYLOAD_STOP, true);
+          if (ok) {
+            await identifyWatch(side);
+            // Auto-collapse once both watches are connected
+            if (isConnected(slots.left) && isConnected(slots.right)) {
+              setCollapsed(true);
+            }
+          }
+        } catch (err) {
+          if (err.name !== 'NotFoundError') {
+            showNotice(`${slot.label}連線失敗：${err.message}`, 'error');
+          }
+        }
+      }
+
+      function cleanupSlot(slot) {
+        if (slot.device && slot.onDisconnectedBound) {
+          slot.device.removeEventListener('gattserverdisconnected', slot.onDisconnectedBound);
+        }
+        if (slot.statusChar && slot.onStatusNotifyBound) {
+          slot.statusChar.removeEventListener('characteristicvaluechanged', slot.onStatusNotifyBound);
+        }
+        if (slot.batteryChar && slot.onBatteryNotifyBound) {
+          slot.batteryChar.removeEventListener('characteristicvaluechanged', slot.onBatteryNotifyBound);
+        }
+        slot.device = null;
+        slot.controlChar = null;
+        slot.statusChar = null;
+        slot.batteryChar = null;
+        slot.batteryPct = null;
+        slot.hasError = false;
+        slot.writing = false;
+        slot.onDisconnectedBound = null;
+        slot.onStatusNotifyBound = null;
+        slot.onBatteryNotifyBound = null;
+      }
+
+      function handleDisconnected(side) {
+        cleanupSlot(slots[side]);
+        updateUI();
+        if (running && !anyConnected()) {
+          stopSession(false);
+          showNotice('手錶已斷線，已自動停止節拍。', 'warn');
+        }
+      }
+
+      function disconnectWatch(side) {
+        const slot = slots[side];
+        if (slot.device && slot.device.gatt.connected) {
+          slot.device.gatt.disconnect();
+        } else {
+          cleanupSlot(slot);
+          updateUI();
+        }
+      }
+
+      async function identifyWatch(side) {
+        const slot = slots[side];
+        if (!isConnected(slot)) return;
+        triggerVisualPulse(side, true);
+        await writeControl(slot, PAYLOAD_FLASH, false);
+      }
+
+      function swapWatches() {
+        if (running) return;
+        for (const s of [slots.left, slots.right]) {
+          if (s.device && s.onDisconnectedBound) {
+            s.device.removeEventListener('gattserverdisconnected', s.onDisconnectedBound);
+          }
+          if (s.statusChar && s.onStatusNotifyBound) {
+            s.statusChar.removeEventListener('characteristicvaluechanged', s.onStatusNotifyBound);
+          }
+          if (s.batteryChar && s.onBatteryNotifyBound) {
+            s.batteryChar.removeEventListener('characteristicvaluechanged', s.onBatteryNotifyBound);
+          }
+        }
+
+        const keys = [
+          'device', 'controlChar', 'statusChar', 'batteryChar',
+          'batteryPct', 'hasError', 'onDisconnectedBound',
+          'onStatusNotifyBound', 'onBatteryNotifyBound',
+        ];
+        for (const k of keys) {
+          const tmp = slots.left[k];
+          slots.left[k] = slots.right[k];
+          slots.right[k] = tmp;
+        }
+
+        for (const side of ['left', 'right']) {
+          const s = slots[side];
+          if (s.device) {
+            s.onDisconnectedBound = () => handleDisconnected(side);
+            s.device.addEventListener('gattserverdisconnected', s.onDisconnectedBound);
+          }
+          if (s.statusChar) {
+            s.onStatusNotifyBound = (ev) => {
+              const dv = ev.target.value;
+              if (!dv || dv.byteLength < 2) return;
+              s.hasError = dv.getUint8(0) === 0x02 || dv.getUint8(1) !== 0x00;
+              updateUI();
+            };
+            s.statusChar.addEventListener('characteristicvaluechanged', s.onStatusNotifyBound);
+          }
+          if (s.batteryChar) {
+            s.onBatteryNotifyBound = (ev) => {
+              s.batteryPct = ev.target.value.getUint8(0);
+              updateUI();
+            };
+            s.batteryChar.addEventListener('characteristicvaluechanged', s.onBatteryNotifyBound);
+          }
+        }
+
+        updateUI();
+        showNotice('已交換左右手手錶對應。', 'ok', 2500);
+      }
+
+      // === Collapsible ===
+      function setCollapsed(collapsed) {
+        connCard.classList.toggle('collapsed', collapsed);
+        connToggle.setAttribute('aria-expanded', String(!collapsed));
+      }
+
+      connToggle.addEventListener('click', () => {
+        setCollapsed(!connCard.classList.contains('collapsed'));
+      });
+
+      // === Mode & BPM ===
+      function setMode(newMode) {
+        mode = newMode;
+        document.querySelectorAll('.seg-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === mode);
+        });
+        modeHint.textContent = MODE_HINTS[mode];
+        updateUI();
+      }
+
+      function setBpm(val) {
+        bpm = Math.max(20, Math.min(180, Math.round(val)));
+        bpmValue.textContent = String(bpm);
+        bpmSlider.value = String(bpm);
+        metaInterval.textContent = `每拍間隔 ${Math.round(60000 / bpm)} ms`;
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.bpm) === bpm);
+        });
+      }
+
+      // === Scheduler ===
+      function getModePayload() {
+        if (mode === 'vibrate') return PAYLOAD_VIBRATE;
+        if (mode === 'dot') return PAYLOAD_PURE_FLASH;
+        return PAYLOAD_FLASH;
+      }
+
+      function fireBeat() {
+        if (!running) return;
+        const side = nextSide;
+        nextSide = side === 'left' ? 'right' : 'left';
+        const slot = slots[side];
+
+        if (isConnected(slot)) {
+          const payload = getModePayload();
+          triggerVisualPulse(side, false);
+          beatCount += 1;
+          metaBeats.textContent = `已執行 ${beatCount} 拍`;
+          if (!slot.writing) {
+            slot.writing = true;
+            writeControl(slot, payload, false).finally(() => {
+              slot.writing = false;
+            });
+          }
+        }
+
+        const interval = 60000 / bpm;
+        const now = performance.now();
+        nextBeatTime += interval;
+        if (nextBeatTime < now - interval) {
+          nextBeatTime = now + interval;
+        }
+        beatTimer = setTimeout(fireBeat, Math.max(0, nextBeatTime - now));
+      }
+
+      function startSession() {
+        if (running) return;
+        if (!anyConnected()) {
+          showNotice('請先連線至少一隻手錶。', 'warn');
+          return;
+        }
+        running = true;
+        beatCount = 0;
+        metaBeats.textContent = '已執行 0 拍';
+        nextSide = isConnected(slots.left) ? 'left' : 'right';
+        nextBeatTime = performance.now();
+        updateUI();
+        fireBeat();
+      }
+
+      async function stopSession(sendStop = true) {
+        running = false;
+        if (beatTimer) {
+          clearTimeout(beatTimer);
+          beatTimer = null;
+        }
+        updateUI();
+
+        if (sendStop) {
+          await Promise.all([
+            isConnected(slots.left) ? writeControl(slots.left, PAYLOAD_STOP, false) : Promise.resolve(),
+            isConnected(slots.right) ? writeControl(slots.right, PAYLOAD_STOP, false) : Promise.resolve(),
+          ]);
+        }
+      }
+
+      // === Bind Events ===
+      document.getElementById('btn-connect-left').addEventListener('click', () => connectWatch('left'));
+      document.getElementById('btn-connect-right').addEventListener('click', () => connectWatch('right'));
+      document.getElementById('btn-disconnect-left').addEventListener('click', () => disconnectWatch('left'));
+      document.getElementById('btn-disconnect-right').addEventListener('click', () => disconnectWatch('right'));
+      document.getElementById('btn-flash-left').addEventListener('click', () => identifyWatch('left'));
+      document.getElementById('btn-flash-right').addEventListener('click', () => identifyWatch('right'));
+      btnSwap.addEventListener('click', swapWatches);
+
+      document.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      bpmSlider.addEventListener('input', () => setBpm(Number(bpmSlider.value)));
+      btnBpmDown.addEventListener('click', () => setBpm(bpm - 5));
+      btnBpmUp.addEventListener('click', () => setBpm(bpm + 5));
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setBpm(Number(btn.dataset.bpm)));
+      });
+
+      btnToggleRun.addEventListener('click', () => {
+        if (running) {
+          stopSession(true);
+        } else {
+          startSession();
+        }
+      });
+
+      // Init
+      setMode('mixed');
+      setBpm(60);
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
