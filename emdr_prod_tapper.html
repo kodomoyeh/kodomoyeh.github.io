@@ -646,12 +646,14 @@
         STOP: 0x02,
         VIBRATE_FLASH: 0x04,
         PURE_FLASH: 0x05,
+        END_SESSION: 0x06,
       };
 
-      const PAYLOAD_VIBRATE    = new Uint8Array([OPCODE.VIBRATE, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
-      const PAYLOAD_FLASH      = new Uint8Array([OPCODE.VIBRATE_FLASH, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
-      const PAYLOAD_PURE_FLASH = new Uint8Array([OPCODE.PURE_FLASH, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
-      const PAYLOAD_STOP       = new Uint8Array([OPCODE.STOP]);
+      const PAYLOAD_VIBRATE     = new Uint8Array([OPCODE.VIBRATE, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
+      const PAYLOAD_FLASH       = new Uint8Array([OPCODE.VIBRATE_FLASH, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
+      const PAYLOAD_PURE_FLASH  = new Uint8Array([OPCODE.PURE_FLASH, FIXED_DURATION_MS & 0xff, (FIXED_DURATION_MS >> 8) & 0xff]);
+      const PAYLOAD_STOP        = new Uint8Array([OPCODE.STOP]);
+      const PAYLOAD_END_SESSION = new Uint8Array([OPCODE.END_SESSION]);
 
       const MODE_HINTS = {
         vibrate: '震動：僅手錶震動（不亮手錶綠點）',
@@ -671,6 +673,7 @@
           batteryPct: null,
           hasError: false,
           writing: false,
+          disconnecting: false,
           flashTimer: null,
           onDisconnectedBound: null,
           onStatusNotifyBound: null,
@@ -750,9 +753,9 @@
             battEl.textContent = '未連線';
           }
 
-          document.getElementById(`btn-connect-${side}`).disabled = !navigator.bluetooth || conn;
-          document.getElementById(`btn-disconnect-${side}`).disabled = !conn;
-          document.getElementById(`btn-flash-${side}`).disabled = !conn;
+          document.getElementById(`btn-connect-${side}`).disabled = !navigator.bluetooth || conn || slot.disconnecting;
+          document.getElementById(`btn-disconnect-${side}`).disabled = !conn || slot.disconnecting;
+          document.getElementById(`btn-flash-${side}`).disabled = !conn || slot.disconnecting;
         }
 
         btnSwap.disabled = !anyConnected() || running;
@@ -786,7 +789,7 @@
       }
 
       // === BLE Low-Latency Write ===
-      async function writeControl(slot, payload, withResponse = false) {
+      async function writeControl(slot, payload, withResponse = false, silent = false) {
         if (!isConnected(slot)) return false;
         try {
           if (withResponse || !slot.controlChar.writeValueWithoutResponse) {
@@ -796,7 +799,7 @@
           }
           return true;
         } catch (err) {
-          if (withResponse) {
+          if (withResponse && !silent) {
             showNotice(`${slot.label}配對或加密未完成，請確認手錶上的 6 位數 PIN 後再試。`, 'warn');
           }
           return false;
@@ -911,6 +914,7 @@
         slot.batteryPct = null;
         slot.hasError = false;
         slot.writing = false;
+        slot.disconnecting = false;
         slot.onDisconnectedBound = null;
         slot.onStatusNotifyBound = null;
         slot.onBatteryNotifyBound = null;
@@ -925,13 +929,41 @@
         }
       }
 
-      function disconnectWatch(side) {
+      async function disconnectWatch(side) {
         const slot = slots[side];
-        if (slot.device && slot.device.gatt.connected) {
-          slot.device.gatt.disconnect();
-        } else {
-          cleanupSlot(slot);
-          updateUI();
+        if (slot.disconnecting) return;
+        slot.disconnecting = true;
+        updateUI();
+
+        try {
+          const other = slots[side === 'left' ? 'right' : 'left'];
+          if (running && !isConnected(other)) {
+            await stopSession(false);
+          }
+
+          if (isConnected(slot)) {
+            // Explicitly end EMDR session so full-screen black overlay exits even when Android/Gadgetbridge shares the BLE link
+            const ended = await writeControl(slot, PAYLOAD_END_SESSION, true, true);
+            if (!ended) {
+              await writeControl(slot, PAYLOAD_STOP, false, true);
+            }
+            // Unsubscribe notifications to clear NimBLE bond-persisted CCCD and signal session end
+            if (slot.statusChar) {
+              try { await slot.statusChar.stopNotifications(); } catch (_) {}
+            }
+            if (slot.batteryChar) {
+              try { await slot.batteryChar.stopNotifications(); } catch (_) {}
+            }
+          }
+        } finally {
+          const dev = slot.device;
+          slot.disconnecting = false;
+          if (dev && dev.gatt && dev.gatt.connected) {
+            dev.gatt.disconnect();
+          } else {
+            cleanupSlot(slot);
+            updateUI();
+          }
         }
       }
 
@@ -1116,6 +1148,17 @@
           stopSession(true);
         } else {
           startSession();
+        }
+      });
+
+      window.addEventListener('pagehide', () => {
+        for (const side of ['left', 'right']) {
+          const slot = slots[side];
+          if (isConnected(slot)) {
+            try { slot.controlChar.writeValueWithoutResponse(PAYLOAD_END_SESSION).catch(() => {}); } catch (_) {}
+            try { if (slot.statusChar) slot.statusChar.stopNotifications().catch(() => {}); } catch (_) {}
+            try { slot.device.gatt.disconnect(); } catch (_) {}
+          }
         }
       });
 

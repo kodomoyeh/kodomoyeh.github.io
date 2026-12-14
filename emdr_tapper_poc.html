@@ -536,6 +536,8 @@
         STOP: 0x02,
         DELAY_VIBRATE: 0x03,
         VIBRATE_FLASH: 0x04,
+        PURE_FLASH: 0x05,
+        END_SESSION: 0x06,
       };
 
       const WIRE_STATE = {
@@ -640,6 +642,10 @@
 
       function buildStopPayload() {
         return new Uint8Array([OPCODE.STOP]);
+      }
+
+      function buildEndSessionPayload() {
+        return new Uint8Array([OPCODE.END_SESSION]);
       }
 
       // === UI Helpers ===
@@ -905,8 +911,17 @@
         }
       }
 
-      function disconnectWatch(side) {
+      async function disconnectWatch(side) {
         const slot = slots[side];
+        if (isConnected(slot)) {
+          try { await writeControl(slot, buildEndSessionPayload(), true); } catch (_) {}
+          if (slot.statusChar) {
+            try { await slot.statusChar.stopNotifications(); } catch (_) {}
+          }
+          if (slot.batteryChar) {
+            try { await slot.batteryChar.stopNotifications(); } catch (_) {}
+          }
+        }
         if (slot.device && slot.device.gatt.connected) {
           slot.device.gatt.disconnect();
         } else {
@@ -1132,6 +1147,17 @@
           durInput.value = btn.dataset.dur;
           durSlider.value = btn.dataset.dur;
         });
+      });
+
+      window.addEventListener('pagehide', () => {
+        for (const side of ['left', 'right']) {
+          const slot = slots[side];
+          if (isConnected(slot)) {
+            try { slot.controlChar.writeValueWithoutResponse(buildEndSessionPayload()).catch(() => {}); } catch (_) {}
+            try { if (slot.statusChar) slot.statusChar.stopNotifications().catch(() => {}); } catch (_) {}
+            try { slot.device.gatt.disconnect(); } catch (_) {}
+          }
+        }
       });
 
       // Init UI
